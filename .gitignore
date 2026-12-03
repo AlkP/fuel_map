@@ -1,0 +1,20 @@
+# Ignore environment variables
+.env
+.env.*
+!.env.example
+
+# IDE settings
+.idea
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS generated files
+.DS_Store
+at_view.db
+db.db
+Thumbs.db
