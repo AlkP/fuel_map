@@ -66,3 +66,7 @@ group :test do
   gem "capybara"
   gem "selenium-webdriver"
 end
+
+gem "ferrum", "~> 1.0"
+gem "dry-transaction", "~> 0.16.0"
+gem "dry-monads", "~> 1.11"

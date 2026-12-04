@@ -1,0 +1,184 @@
+class FuelMapService
+  include Dry::Transaction
+
+  FUEL_TYPES = %w[ai92 ai95 dt].freeze
+  TARGET_URL = "https://toplivo.rk.gov.ru/?fuelTypes=#{ERB::Util.url_encode(FUEL_TYPES.to_json)}".freeze
+  API_URL = "https://toplivo.rk.gov.ru/api/public/map".freeze
+  AZS_API_URL = "https://toplivo.rk.gov.ru/api/public/azs".freeze
+
+  step :init_browser
+  step :navigate_and_check
+  step :fetch_data
+  step :fetch_details
+
+  def self.call(...)
+    new.call(...)
+  end
+
+  private
+
+  def init_browser(_input)
+    browser = Ferrum::Browser.new(
+      headless: true,
+      process_timeout: 30,
+      browser_options: {
+        "no-sandbox" => nil,            # Обязательно для многих серверов/Docker
+        "disable-dev-shm-usage" => nil, # Помогает, если мало памяти
+        "user-agent" => "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+      }
+    )
+
+    Success(browser: browser)
+  rescue Ferrum::ProcessTimeoutError => e
+    Rails.logger.error "[FuelMapService] Ошибка запуска Chrome: #{e.message}"
+    Rails.logger.debug "[FuelMapService] Вывод Chrome:\n#{e.output}"
+    Failure[:browser_start_failed, e.message]
+  end
+
+  def navigate_and_check(browser:)
+    page = browser.create_page
+    page.go_to(TARGET_URL)
+    sleep 3
+
+    wait_for_protection(page)
+    sleep 3
+
+    Rails.logger.info "[FuelMapService] Проверка пройдена, получаем данные через API..."
+    Success(browser: browser, page: page)
+  rescue => e
+    # Если тут ошибка, нужно закрыть браузер вручную, так как следующий шаг не сработает
+    Rails.logger.error "[FuelMapService] Ошибка навигации: #{e.message}"
+    browser.quit if defined?(browser) && browser
+    Failure[:navigation_failed, e.message]
+  end
+
+  def fetch_data(browser:, page:)
+    response_body = request_fuel_map(page)
+    parsed_data = JSON.parse(response_body)
+
+    stations = parsed_data["payload"] || []
+
+    cookies_string = format_cookies(page)
+
+    Success(stations: stations, cookies: cookies_string)
+  rescue => e
+    Rails.logger.error "[FuelMapService] Ошибка при запросе к API: #{e.message}"
+    Failure[:api_request_failed, e.message]
+  ensure
+    browser&.quit
+  end
+
+  def fetch_details(stations:, cookies:)
+    enriched_stations = stations.map do |station|
+      Concurrent::Promises.future(station) do |st|
+        Rails.logger.info "[FuelMapService] Запрос данных для АЗС: #{st["azsId"]}"
+        fetch_single_station(st["azsId"], cookies, st["location"])
+      end
+    end.map(&:value) # Ждем завершения всех потоков
+
+    # Убираем nil (если какая-то заправка не ответила)
+    enriched_stations.compact!
+
+    Success({ "status" => "ok", "payload" => enriched_stations })
+  rescue => e
+    Rails.logger.error "[FuelMapService] Ошибка при обогащении данных: #{e.message}"
+    Failure[:details_failed, e.message]
+  end
+
+  def fuel_map_payload
+    {
+      byCard: true,
+      byCash: true,
+      byTalon: false,
+      fuelTypes: FUEL_TYPES,
+      traders: []
+    }
+  end
+
+  def format_cookies(page)
+    page.cookies.map { |cookie| "#{cookie.name}=#{cookie.value}" }.join("; ")
+  end
+
+  def request_fuel_map(page)
+    uri = URI(API_URL)
+
+    request = Net::HTTP::Post.new(uri)
+    request["Content-Type"] = "application/json"
+    request["Cookie"] = format_cookies(page)
+    request.body = fuel_map_payload.to_json
+
+    Net::HTTP.start(uri.host, uri.port, use_ssl: true) do |http|
+      http.request(request).body
+    end
+  end
+
+  def wait_for_protection(page)
+    unless page.html.include?("Проверка завершится")
+      Rails.logger.info "[FuelMapService] Проверки нет (возможно, использованы куки). Идем дальше."
+      return
+    end
+
+    Rails.logger.info "[FuelMapService] Обнаружена проверка, ждем..."
+
+    begin
+      page.wait_until!(timeout: 20) do
+        page.html.include?("Данные о наличии топлива")
+      end
+      Rails.logger.info "[FuelMapService] Проверка успешно пройдена."
+    rescue Ferrum::TimeoutError
+      Rails.logger.warn "[FuelMapService] Таймаут проверки. Возможно, что-то пошло не так."
+      log_timeout(page)
+    end
+  end
+
+  def log_timeout(page)
+    timestamp = Time.current.strftime("%Y-%m-%d_%H-%M-%S")
+    filename = "screenshot_timeout_error_#{timestamp}.png"
+    filepath = Rails.root.join("tmp", filename).to_s
+
+    page.screenshot(path: filepath)
+
+    Rails.logger.warn "[FuelMapService] Скриншот таймаута сохранен: #{filepath}"
+    Rails.logger.warn "[FuelMapService] Текущий URL: #{page.url}"
+  end
+
+  def fetch_single_station(azs_id, cookies, fallback_location)
+    response_body = get_station_data(azs_id, cookies)
+    return nil unless response_body
+
+    data = JSON.parse(response_body)
+
+    return Rails.logger.warn "[FuelMapService] Не удалось получить данные для АЗС #{azs_id}" unless data["status"] == "ok"
+
+    map_station_payload(data["payload"], fallback_location)
+  rescue => e
+    Rails.logger.warn "[FuelMapService] Ошибка при запросе к АЗС #{azs_id}: #{e.message}"
+    nil
+  end
+
+  def get_station_data(azs_id, cookies)
+    uri = URI("#{AZS_API_URL}/#{azs_id}")
+
+    request = Net::HTTP::Get.new(uri)
+    request["Accept"] = "application/json"
+    request["Cookie"] = cookies
+
+    Net::HTTP.start(uri.host, uri.port, use_ssl: true) do |http|
+      http.request(request).body
+    end
+  rescue => e
+    Rails.logger.warn "[FuelMapService] Сетевая ошибка при запросе к АЗС #{azs_id}: #{e.message}"
+    nil
+  end
+
+  def map_station_payload(payload, fallback_location)
+    {
+      "azsId" => payload["id"],
+      "location" => payload["location"] || fallback_location,
+      "name" => payload["name"],
+      "address" => payload["address"],
+      "priceUpdatedAt" => payload["priceUpdatedAt"],
+      "fuels" => payload["fuels"]
+    }
+  end
+end

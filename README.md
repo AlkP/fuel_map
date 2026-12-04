@@ -10,7 +10,7 @@ docker compose up --build -d
 docker compose up -d
 
 # Пересобрать образ web и перезапустить контейнер
-# (если поменяли Dockerfile.dev, добавили новый гем в Gemfile или пакет в package.json; БД не перезагружается)
+# (если поменяли Dockerfile, добавили новый гем в Gemfile или пакет в package.json; БД не перезагружается)
 docker compose up -d --build --no-deps web
 ```
 
