@@ -1,0 +1,92 @@
+<style>
+    /* Стили для панели фильтров */
+    #filters {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        z-index: 1000; /* Чтобы было поверх карты */
+        background: white;
+        padding: 15px;
+        border-radius: 8px;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        font-family: sans-serif;
+        font-size: 14px;
+    }
+    #filters label { display: block; margin-bottom: 5px; cursor: pointer; }
+    #filters input { margin-right: 5px; }
+</style>
+
+<div id="filters">
+  <strong>Фильтры:</strong><br><br>
+  <% @all_fuel_types.each do |ft| %>
+    <label>
+      <input type="checkbox" class="fuel-filter" value="<%= ft.code %>"> <%= ft.name %>
+    </label>
+  <% end %>
+</div>
+
+<div id="map" style="height: 100vh; width: 100%;"></div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        // 1. Инициализация карты
+        var map = L.map('map').setView([44.952116, 34.102411], 8);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
+
+        // 2. Данные
+        var stations = <%= raw @stations.to_json %>;
+        var markers = []; // Массив для хранения маркеров, чтобы потом фильтровать
+
+        // 3. Отрисовка маркеров
+        stations.forEach(function(station) {
+            if (station.lat && station.lon) {
+                var marker = L.marker([station.lat, station.lon]);
+
+                // Сохраняем данные о топливе прямо в объект маркера
+                marker.fuelTypes = station.fuel_types || [];
+
+                marker.bindPopup(`
+          <strong>${station.name}</strong><br>
+          ${station.address}<br>
+          <b>Топливо:</b> ${marker.fuelTypes.length > 0 ? marker.fuelTypes.join(', ') : 'Нет'}
+        `);
+
+                markers.push(marker);
+                marker.addTo(map);
+            }
+        });
+
+        // 4. Логика фильтрации
+        function updateFilters() {
+            // Собираем выбранные типы топлива из чекбоксов
+            var selectedFuels = Array.from(document.querySelectorAll('.fuel-filter:checked'))
+              .map(cb => cb.value);
+
+            markers.forEach(function(marker) {
+                // Если ничего не выбрано, показываем все маркеры
+                if (selectedFuels.length === 0) {
+                    if (!map.hasLayer(marker)) map.addLayer(marker);
+                    return;
+                }
+
+                // Если выбраны конкретные типы, проверяем, есть ли они у станции
+                var hasSelectedFuel = selectedFuels.some(f => marker.fuelTypes.includes(f));
+
+                if (hasSelectedFuel) {
+                    if (!map.hasLayer(marker)) map.addLayer(marker);
+                } else {
+                    if (map.hasLayer(marker)) map.removeLayer(marker);
+                }
+            });
+        }
+
+        // 5. Вешаем обработчики на чекбоксы
+        document.querySelectorAll('.fuel-filter').forEach(function(cb) {
+            cb.addEventListener('change', updateFilters);
+        });
+
+    });
+</script>

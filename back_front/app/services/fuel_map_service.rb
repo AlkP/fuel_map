@@ -4,6 +4,8 @@ class FuelMapService
   CACHE_TTL = 25.minutes
   BATCH_SIZE = 15
   PAUSE_BETWEEN_BATCHES = 12
+  ACTIVE_STATIONS_TTL = 30.minutes
+  ACTIVE_STATIONS_CACHE_KEY = "fuel_map/active_stations"
 
   FUEL_TYPES = %w[ai92 ai95 dt].freeze
   TARGET_URL = "https://toplivo.rk.gov.ru/?fuelTypes=#{ERB::Util.url_encode(FUEL_TYPES.to_json)}".freeze
@@ -77,18 +79,31 @@ class FuelMapService
 
     stations.each_slice(BATCH_SIZE).with_index do |batch, index|
       Rails.logger.info "[FuelMapService] Обработка партии #{index + 1} (запросов: #{batch.size})"
-
       enriched_stations.concat(fetch_batch(batch, cookies))
-
       pause_if_needed(index, stations.size)
     end
 
     enriched_stations.compact!
 
+    update_active_stations_cache(enriched_stations)
+
     Success(enriched_stations)
   rescue => e
     Rails.logger.error "[FuelMapService] Ошибка при обогащении данных: #{e.message}"
     Failure[:details_failed, e.message]
+  end
+
+  def update_active_stations_cache(stations)
+    return if stations.empty?
+
+    active_ids = stations.map { |s| s["azsId"] }
+
+    Rails.cache.write(ACTIVE_STATIONS_CACHE_KEY, active_ids, expires_in: ACTIVE_STATIONS_TTL)
+    Rails.logger.info "[FuelMapService] Кеш активных станций обновлен (Станций: #{active_ids.size})"
+  end
+
+  def self.cached_active_station_ids
+    Rails.cache.read(ACTIVE_STATIONS_CACHE_KEY) || []
   end
 
   def fetch_batch(batch, cookies)
