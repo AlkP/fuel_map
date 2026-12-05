@@ -109,7 +109,6 @@ class FuelMapService
   def fetch_batch(batch, cookies)
     batch.map do |station|
       Concurrent::Promises.future(station) do |st|
-        Rails.logger.info "[FuelMapService] Запрос данных для АЗС: #{st["azsId"]}"
         fetch_single_station(st["azsId"], cookies, st["location"])
       end
     end.map(&:value) # Ждем завершения потоков в текущей партии
@@ -179,10 +178,37 @@ class FuelMapService
     Rails.logger.warn "[FuelMapService] Текущий URL: #{page.url}"
   end
 
+  # Конструкция Rails.cache.fetch(..., skip_nil: true) может вести себя неочевидно
+  # поменял длинный код из ада, но вроде теперь должно работать стабильно
+  # def fetch_single_station(azs_id, cookies, fallback_location)
+  #   Rails.cache.fetch(cache_key_for(azs_id), expires_in: CACHE_TTL, skip_nil: true) do
+  #     fetch_single_station_uncached(azs_id, cookies, fallback_location)
+  #   end
+  # end
+
   def fetch_single_station(azs_id, cookies, fallback_location)
-    Rails.cache.fetch(cache_key_for(azs_id), expires_in: CACHE_TTL, skip_nil: true) do
-      fetch_single_station_uncached(azs_id, cookies, fallback_location)
+    cache_key = cache_key_for(azs_id)
+
+    # 1. Пробуем взять из кеша
+    cached = Rails.cache.read(cache_key)
+    if cached.present?
+      Rails.logger.info "[FuelMapService] ✅ Взято из кеша: #{azs_id}"
+      return cached
     end
+
+    # 2. Идем в сеть
+    Rails.logger.info "[FuelMapService] ⏳ В кеше нет, идем в сеть: #{azs_id}"
+    result = fetch_single_station_uncached(azs_id, cookies, fallback_location)
+
+    # 3. Сохраняем только валидные данные
+    if result.present?
+      Rails.cache.write(cache_key, result, expires_in: CACHE_TTL)
+      Rails.logger.info "[FuelMapService] 💾 Сохранено в кеш: #{azs_id}"
+    else
+      Rails.logger.warn "[FuelMapService] ❌ Пустой ответ, в кеш не пишем: #{azs_id}"
+    end
+
+    result
   end
 
   def cache_key_for(azs_id)

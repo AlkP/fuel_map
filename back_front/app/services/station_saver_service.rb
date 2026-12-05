@@ -19,6 +19,9 @@ class StationSaverService
 
   def save_station(data)
     azs_id = data["azsId"]
+    # Rails.logger.info "[StationSaverService] Данные: #{data.inspect}, azs_id: #{azs_id.inspect}"
+
+    return if azs_id.blank?
     return if Station.exists?(azs_id: azs_id)
 
     station = Station.create!(

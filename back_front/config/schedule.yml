@@ -1,0 +1,4 @@
+update_fuel_map:
+  cron: "*/2 * * * *" # Каждые 3 минуты
+  class: "FuelMapUpdateJob"
+  queue: default

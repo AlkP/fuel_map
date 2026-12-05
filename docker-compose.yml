@@ -21,7 +21,11 @@ services:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
       - fuel_map_redis_data:/data
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "allkeys-lru"]
+    # параметр maxmemory-policy говорит о том, что при переполнении память будет очищаться автоматически (удаляться более старые данные)
+    # без этого параметра при переполнении контейнер будет повисать (наверное даже намертво)
+    # я просто ограничил используемую намять, тогда сервис не будет повисать, но принимтаь новые данные тоже не будет
+    # command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "allkeys-lru"]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -50,6 +54,23 @@ services:
     shm_size: '1gb'
     tty: true
     stdin_open: true
+    
+  sidekiq:
+    build:
+      context: ./back_front
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./back_front:/rails
+      - bundle_cache:/usr/local/bundle
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: bundle exec sidekiq -C config/sidekiq.yml
 
 volumes:
   fuel_map_pg_data:
