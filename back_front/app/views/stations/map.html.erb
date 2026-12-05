@@ -27,10 +27,26 @@
 
 <div id="map" style="height: 100vh; width: 100%;"></div>
 
+<!-- Скрытое уведомление о тревоге. display: none, чтобы не висело при загрузке -->
+<div id="alarm-banner" style="display: none; position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 9999; background: #ff4757; color: white; padding: 15px 25px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.3); font-family: sans-serif; align-items: center; gap: 20px;">
+  <span style="font-weight: bold; font-size: 16px;">🚨 Список активных АЗС изменился!</span>
+  <button id="stop-alarm-btn" style="background: white; color: #ff4757; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 14px; transition: 0.2s;">
+    Выключить звук
+  </button>
+</div>
+
 <script>
-    document.addEventListener("DOMContentLoaded", function() {
-        // 1. Инициализация карты
+    // 1. Оборачиваем логику карты в функцию
+    function initMap() {
+        // Если карта уже была создана (при переключении Turbo), удаляем старую
+        if (window.currentMap) {
+            window.currentMap.remove();
+            window.currentMap = null;
+        }
+
         var map = L.map('map').setView([44.952116, 34.102411], 8);
+        window.currentMap = map; // Сохраняем ссылку
+
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; OpenStreetMap'
@@ -45,7 +61,6 @@
             if (station.lat && station.lon) {
                 var marker = L.marker([station.lat, station.lon]);
 
-                // Сохраняем данные о топливе прямо в объект маркера
                 marker.fuelTypes = station.fuel_types || [];
 
                 marker.bindPopup(`
@@ -61,18 +76,15 @@
 
         // 4. Логика фильтрации
         function updateFilters() {
-            // Собираем выбранные типы топлива из чекбоксов
             var selectedFuels = Array.from(document.querySelectorAll('.fuel-filter:checked'))
               .map(cb => cb.value);
 
             markers.forEach(function(marker) {
-                // Если ничего не выбрано, показываем все маркеры
                 if (selectedFuels.length === 0) {
                     if (!map.hasLayer(marker)) map.addLayer(marker);
                     return;
                 }
 
-                // Если выбраны конкретные типы, проверяем, есть ли они у станции
                 var hasSelectedFuel = selectedFuels.some(f => marker.fuelTypes.includes(f));
 
                 if (hasSelectedFuel) {
@@ -83,10 +95,59 @@
             });
         }
 
-        // 5. Вешаем обработчики на чекбоксы
+        // 5. Вешаем обработчики на чекбоксы (сначала удаляем старые, чтобы не было дублей)
         document.querySelectorAll('.fuel-filter').forEach(function(cb) {
+            cb.removeEventListener('change', updateFilters);
             cb.addEventListener('change', updateFilters);
         });
+    }
 
-    });
+    // 2. Запускаем карту ТОЛЬКО через turbo:load. Turbo вызывает его и при первой загрузке, и при переходах.
+    // DOMContentLoaded УБРАН, чтобы не было двойной инициализации!
+    document.addEventListener("turbo:load", initMap);
+
+    // --- НАЧАЛО БЛОКА WEBSOCKET ---
+
+    if (!window.alarmSound) {
+        window.alarmSound = new Audio("<%= asset_path('alarm.mp3') %>");
+        window.alarmSound.volume = 1.0;
+    }
+
+    if (!window.fuelMapCable) {
+        window.fuelMapCable = ActionCable.createConsumer();
+
+        window.fuelMapCable.subscriptions.create("FuelMapChannel", {
+            received: function(data) {
+                if (data.action === "stations_updated") {
+
+                    var banner = document.getElementById('alarm-banner');
+                    if (banner) {
+                        banner.style.display = 'flex';
+                    }
+
+                    window.alarmSound.currentTime = 0;
+                    window.alarmSound.play().catch(e => console.log("Браузер заблокировал звук"));
+
+                    if (typeof Turbo !== 'undefined') {
+                        Turbo.visit(window.location.href, { action: "replace" });
+                    } else {
+                        window.location.reload();
+                    }
+                }
+            }
+        });
+    }
+
+    if (!window.alarmBtnInitialized) {
+        document.addEventListener('click', function(e) {
+            if (e.target && e.target.id === 'stop-alarm-btn') {
+                window.alarmSound.pause();
+                window.alarmSound.currentTime = 0;
+                document.getElementById('alarm-banner').style.display = 'none';
+            }
+        });
+        window.alarmBtnInitialized = true;
+    }
+
+    // --- КОНЕЦ БЛОКА WEBSOCKET ---
 </script>

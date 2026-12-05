@@ -16,7 +16,7 @@ docker compose up -d --build --no-deps web
 
 ## Адреса сервисов
 
-* **Веб-приложение (Rails):** `http://localhost:3000`
+* **Веб-приложение (Rails):** `http://localhost`
 * **PostgreSQL:** `localhost:5432` (учётные данные задаются в файле `.env`, скопировать пример: `cp .env.example .env`)
 
 ## Консоль и логи

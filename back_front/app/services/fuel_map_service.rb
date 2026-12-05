@@ -98,8 +98,14 @@ class FuelMapService
 
     active_ids = stations.map { |s| s["azsId"] }
 
+    old_ids = Rails.cache.read(ACTIVE_STATIONS_CACHE_KEY) || []
+
     Rails.cache.write(ACTIVE_STATIONS_CACHE_KEY, active_ids, expires_in: ACTIVE_STATIONS_TTL)
-    Rails.logger.info "[FuelMapService] Кеш активных станций обновлен (Станций: #{active_ids.size})"
+
+    if old_ids.sort != active_ids.sort
+      Rails.logger.info "[FuelMapService] Список активных АЗС изменился! Отправляем сигнал."
+      ActionCable.server.broadcast("fuel_map_channel", { action: "stations_updated" })
+    end
   end
 
   def self.cached_active_station_ids
