@@ -70,3 +70,4 @@ end
 gem "ferrum", "~> 1.0"
 gem "dry-transaction", "~> 0.16.0"
 gem "dry-monads", "~> 1.11"
+gem "redis", "~> 6.1"

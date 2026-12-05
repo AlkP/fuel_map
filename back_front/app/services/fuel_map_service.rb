@@ -1,6 +1,8 @@
 class FuelMapService
   include Dry::Transaction
 
+  CACHE_TTL = 25.minutes
+
   FUEL_TYPES = %w[ai92 ai95 dt].freeze
   TARGET_URL = "https://toplivo.rk.gov.ru/?fuelTypes=#{ERB::Util.url_encode(FUEL_TYPES.to_json)}".freeze
   API_URL = "https://toplivo.rk.gov.ru/api/public/map".freeze
@@ -71,7 +73,6 @@ class FuelMapService
   def fetch_details(stations:, cookies:)
     enriched_stations = stations.map do |station|
       Concurrent::Promises.future(station) do |st|
-        Rails.logger.info "[FuelMapService] Запрос данных для АЗС: #{st["azsId"]}"
         fetch_single_station(st["azsId"], cookies, st["location"])
       end
     end.map(&:value) # Ждем завершения всех потоков
@@ -79,7 +80,7 @@ class FuelMapService
     # Убираем nil (если какая-то заправка не ответила)
     enriched_stations.compact!
 
-    Success({ "status" => "ok", "payload" => enriched_stations })
+    Success(enriched_stations)
   rescue => e
     Rails.logger.error "[FuelMapService] Ошибка при обогащении данных: #{e.message}"
     Failure[:details_failed, e.message]
@@ -143,14 +144,28 @@ class FuelMapService
   end
 
   def fetch_single_station(azs_id, cookies, fallback_location)
+    Rails.cache.fetch(cache_key_for(azs_id), expires_in: CACHE_TTL, skip_nil: true) do
+      fetch_single_station_uncached(azs_id, cookies, fallback_location)
+    end
+  end
+
+  def cache_key_for(azs_id)
+    "fuel_map/azs/#{azs_id}"
+  end
+
+  def fetch_single_station_uncached(azs_id, cookies, fallback_location)
+    Rails.logger.info "[FuelMapService] Запрос данных для АЗС: #{azs_id}"
     response_body = get_station_data(azs_id, cookies)
-    return nil unless response_body
+    return nil if response_body.blank?
 
     data = JSON.parse(response_body)
+    return nil unless data.is_a?(Hash) && data["status"] == "ok"
+    return nil unless data["payload"].is_a?(Hash) && data["payload"].present?
 
-    return Rails.logger.warn "[FuelMapService] Не удалось получить данные для АЗС #{azs_id}" unless data["status"] == "ok"
+    result = map_station_payload(data["payload"], fallback_location)
+    return nil unless result["azsId"].present?
 
-    map_station_payload(data["payload"], fallback_location)
+    result
   rescue => e
     Rails.logger.warn "[FuelMapService] Ошибка при запросе к АЗС #{azs_id}: #{e.message}"
     nil

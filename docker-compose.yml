@@ -1,18 +1,31 @@
 services:
   db:
     image: postgres:18
-    container_name: fuel_map_postgres
     restart: unless-stopped
     env_file:
       - .env
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - ~/postgres_data:/var/lib/postgresql
+      - fuel_map_pg_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - fuel_map_redis_data:/data
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
       retries: 5
 
   web:
@@ -20,7 +33,6 @@ services:
     build:
       context: ./back_front
       dockerfile: Dockerfile
-    container_name: fuel_map_web
     restart: unless-stopped
     env_file:
       - .env
@@ -33,10 +45,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     shm_size: '1gb'
     tty: true
     stdin_open: true
 
 volumes:
+  fuel_map_pg_data:
+  fuel_map_redis_data:
   bundle_cache:
   node_modules:

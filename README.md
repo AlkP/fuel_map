@@ -56,5 +56,5 @@ docker compose stop
 docker compose down
 
 # Полный сброс: остановить, удалить контейнеры, встроенные volumes и физическую папку с данными PostgreSQL
-docker compose down -v && rm -rf ~/postgres_data
+docker compose down -v
 ```
