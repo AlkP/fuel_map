@@ -1,0 +1,13 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  station: one
+  fuel_type: one
+  cost: 9.99
+  recorded_at: 2026-12-05 15:29:22
+
+two:
+  station: two
+  fuel_type: two
+  cost: 9.99
+  recorded_at: 2026-12-05 15:29:22

@@ -1,0 +1,2 @@
+class FuelTypes < ApplicationRecord
+end

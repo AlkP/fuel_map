@@ -2,6 +2,8 @@ class FuelMapService
   include Dry::Transaction
 
   CACHE_TTL = 25.minutes
+  BATCH_SIZE = 15
+  PAUSE_BETWEEN_BATCHES = 12
 
   FUEL_TYPES = %w[ai92 ai95 dt].freeze
   TARGET_URL = "https://toplivo.rk.gov.ru/?fuelTypes=#{ERB::Util.url_encode(FUEL_TYPES.to_json)}".freeze
@@ -71,19 +73,38 @@ class FuelMapService
   end
 
   def fetch_details(stations:, cookies:)
-    enriched_stations = stations.map do |station|
-      Concurrent::Promises.future(station) do |st|
-        fetch_single_station(st["azsId"], cookies, st["location"])
-      end
-    end.map(&:value) # Ждем завершения всех потоков
+    enriched_stations = []
 
-    # Убираем nil (если какая-то заправка не ответила)
+    stations.each_slice(BATCH_SIZE).with_index do |batch, index|
+      Rails.logger.info "[FuelMapService] Обработка партии #{index + 1} (запросов: #{batch.size})"
+
+      enriched_stations.concat(fetch_batch(batch, cookies))
+
+      pause_if_needed(index, stations.size)
+    end
+
     enriched_stations.compact!
 
     Success(enriched_stations)
   rescue => e
     Rails.logger.error "[FuelMapService] Ошибка при обогащении данных: #{e.message}"
     Failure[:details_failed, e.message]
+  end
+
+  def fetch_batch(batch, cookies)
+    batch.map do |station|
+      Concurrent::Promises.future(station) do |st|
+        Rails.logger.info "[FuelMapService] Запрос данных для АЗС: #{st["azsId"]}"
+        fetch_single_station(st["azsId"], cookies, st["location"])
+      end
+    end.map(&:value) # Ждем завершения потоков в текущей партии
+  end
+
+  def pause_if_needed(index, total_stations)
+    return unless (index + 1) * BATCH_SIZE < total_stations
+
+    Rails.logger.info "[FuelMapService] Пауза #{PAUSE_BETWEEN_BATCHES} секунд перед следующей партией..."
+    sleep PAUSE_BETWEEN_BATCHES
   end
 
   def fuel_map_payload

@@ -1,0 +1,15 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  azs_id: MyString
+  location: 
+  name: MyString
+  address: MyString
+  price_updated_at: 2026-12-05 14:46:19
+
+two:
+  azs_id: MyString
+  location: 
+  name: MyString
+  address: MyString
+  price_updated_at: 2026-12-05 14:46:19
