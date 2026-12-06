@@ -1,11 +1,24 @@
 # Обработка карты наличия топлива в Крыму
 
-## Запуск и обновление
+## Адреса сервисов
+
+*ВАЖНО* когда страница загрузилась или перегрузилась - нужно кликнуть в любое место карты чтобы браузер разрешил проигрывать звук
+
+**Веб-приложение (Rails):** http://localhost
+
+## Запуск
 
 ```shell
+# учётные данные задаются в файле `.env`, скопировать пример
+cp .env.example .env
+
 # Собрать и запустить весь стек целиком (БД + Rails с Chromium)
 docker compose up --build -d
+```
 
+## Обновление
+
+```shell
 # Применить изменения в .env или docker-compose.yml (быстро пересоздаст контейнер без пересборки образа)
 docker compose up -d
 
@@ -14,16 +27,13 @@ docker compose up -d
 docker compose up -d --build --no-deps web
 ```
 
-## Адреса сервисов
-
-* **Веб-приложение (Rails):** `http://localhost`
-* **PostgreSQL:** `localhost:5432` (учётные данные задаются в файле `.env`, скопировать пример: `cp .env.example .env`)
-
 ## Консоль и логи
 
 ```shell
 # Войти в интерактивную консоль Rails
 docker compose exec web bin/rails console
+# выполните в консоле, если в браузере заиграла музыка то сигнализация об изменении карты топлива отработала успешно
+ActionCable.server.broadcast("fuel_map_channel", { action: "test_message" })
 
 # Войти в оболочку bash внутри контейнера web (для запуска генераторов, тестов и т.д.)
 docker compose exec web bash
