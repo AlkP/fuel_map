@@ -7,10 +7,12 @@ class FuelMapService
   ACTIVE_STATIONS_TTL = 30.minutes
   ACTIVE_STATIONS_CACHE_KEY = "fuel_map/active_stations"
 
+  BASE_URL = ENV.fetch("TOPLIVO_BASE_URL", "http://localhost:3001")
+
   FUEL_TYPES = %w[ai92 ai95 dt].freeze
-  TARGET_URL = "https://toplivo.rk.gov.ru/?fuelTypes=#{ERB::Util.url_encode(FUEL_TYPES.to_json)}".freeze
-  API_URL = "https://toplivo.rk.gov.ru/api/public/map".freeze
-  AZS_API_URL = "https://toplivo.rk.gov.ru/api/public/azs".freeze
+  TARGET_URL = "#{BASE_URL}/?fuelTypes=#{ERB::Util.url_encode(FUEL_TYPES.to_json)}".freeze
+  API_URL = "#{BASE_URL}/api/public/map".freeze
+  AZS_API_URL = "#{BASE_URL}/api/public/azs".freeze
 
   step :init_browser
   step :navigate_and_check
