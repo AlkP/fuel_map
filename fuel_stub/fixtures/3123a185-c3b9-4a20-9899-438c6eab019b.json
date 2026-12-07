@@ -1,0 +1,33 @@
+{
+  "status": "ok",
+  "payload": {
+    "id": "3123a185-c3b9-4a20-9899-438c6eab019b",
+    "name": "АЗС Грифон",
+    "priceUpdatedAt": "2026-12-07T09:25:34.260059Z",
+    "location": {
+      "lat": 45.007785837041794,
+      "lon": 34.03591643135314
+    },
+    "address": "Симферопольский район, Мирновское сельское поселение,ГРЭС",
+    "fuels": [
+      {
+        "type": "ai95",
+        "cost": 0,
+        "payByCash": true,
+        "payByCard": false,
+        "payByTalon": false,
+        "category": 1,
+        "name": "АИ-95"
+      },
+      {
+        "type": "dt",
+        "cost": 0,
+        "payByCash": true,
+        "payByCard": false,
+        "payByTalon": false,
+        "category": 2,
+        "name": "ДТ"
+      }
+    ]
+  }
+}

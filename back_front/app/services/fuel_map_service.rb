@@ -6,6 +6,7 @@ class FuelMapService
   PAUSE_BETWEEN_BATCHES = 12
   ACTIVE_STATIONS_TTL = 30.minutes
   ACTIVE_STATIONS_CACHE_KEY = "fuel_map/active_stations"
+  RENDER_DATA_CACHE_KEY = "fuel_map/render_data"
 
   BASE_URL = ENV.fetch("TOPLIVO_BASE_URL", "http://localhost:3001")
 
@@ -18,6 +19,8 @@ class FuelMapService
   step :navigate_and_check
   step :fetch_data
   step :fetch_details
+  step :update_active_stations_cache
+  step :cache_map_data
 
   def self.call(...)
     new.call(...)
@@ -87,19 +90,44 @@ class FuelMapService
 
     enriched_stations.compact!
 
-    update_active_stations_cache(enriched_stations)
-
-    Success(enriched_stations)
+    Success(enriched_stations: enriched_stations)
   rescue => e
     Rails.logger.error "[FuelMapService] Ошибка при обогащении данных: #{e.message}"
     Failure[:details_failed, e.message]
   end
 
-  def update_active_stations_cache(stations)
-    return if stations.empty?
+  def cache_map_data(enriched_stations:)
+    Rails.logger.info "[FuelMapService] Формирование и кэширование данных для карты..."
 
-    active_ids = stations.map { |s| s["azsId"] }
+    render_data = enriched_stations.map do |s|
+      available_fuels = (s["fuels"] || []).select do |f|
+        f["payByCash"] || f["payByCard"] || f["payByTalon"]
+      end
 
+      {
+        id: s["azsId"],
+        name: s["name"],
+        address: s["address"],
+        lat: s.dig("location", "lat"),
+        lon: s.dig("location", "lon"),
+        fuel_types: available_fuels.map { |f| f["type"] }.uniq
+      }
+    end
+
+    Rails.cache.write(RENDER_DATA_CACHE_KEY, render_data, expires_in: ACTIVE_STATIONS_TTL)
+
+    Success(enriched_stations)
+  rescue => e
+    Rails.logger.error "[FuelMapService] Ошибка при кэшировании данных карты: #{e.message}"
+    Failure[:map_cache_failed, e.message]
+  end
+
+  def update_active_stations_cache(enriched_stations:)
+    if enriched_stations.empty?
+      return Success(enriched_stations: enriched_stations)
+    end
+
+    active_ids = enriched_stations.map { |s| s["azsId"] }
     old_ids = Rails.cache.read(ACTIVE_STATIONS_CACHE_KEY) || []
 
     Rails.cache.write(ACTIVE_STATIONS_CACHE_KEY, active_ids, expires_in: ACTIVE_STATIONS_TTL)
@@ -108,10 +136,11 @@ class FuelMapService
       Rails.logger.info "[FuelMapService] Список активных АЗС изменился! Отправляем сигнал."
       ActionCable.server.broadcast("fuel_map_channel", { action: "stations_updated" })
     end
-  end
 
-  def self.cached_active_station_ids
-    Rails.cache.read(ACTIVE_STATIONS_CACHE_KEY) || []
+    Success(enriched_stations: enriched_stations)
+  rescue => e
+    Rails.logger.error "[FuelMapService] Ошибка при обновлении кэша активных АЗС: #{e.message}"
+    Failure[:active_cache_failed, e.message]
   end
 
   def fetch_batch(batch, cookies)
@@ -151,7 +180,7 @@ class FuelMapService
     request["Cookie"] = format_cookies(page)
     request.body = fuel_map_payload.to_json
 
-    Net::HTTP.start(uri.host, uri.port, use_ssl: true) do |http|
+    Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https') do |http|
       http.request(request).body
     end
   end
@@ -248,7 +277,7 @@ class FuelMapService
     request["Accept"] = "application/json"
     request["Cookie"] = cookies
 
-    Net::HTTP.start(uri.host, uri.port, use_ssl: true) do |http|
+    Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https') do |http|
       http.request(request).body
     end
   rescue => e

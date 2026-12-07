@@ -1,0 +1,69 @@
+{
+  "status": "ok",
+  "payload": {
+    "id": "0afae48b-279f-4ece-b19e-64608fbb286a",
+    "name": "АТАН АЗС-12",
+    "priceUpdatedAt": "2026-12-06T04:50:47.233794Z",
+    "location": {
+      "lat": 44.708155,
+      "lon": 34.379775
+    },
+    "address": "муниципальный округ Алушта, село Нижняя Кутузовка",
+    "fuels": [
+      {
+        "type": "ai92",
+        "cost": 0,
+        "payByCash": false,
+        "payByCard": false,
+        "payByTalon": false,
+        "category": 1,
+        "name": "АИ-92"
+      },
+      {
+        "type": "ai95",
+        "cost": 0,
+        "payByCash": true,
+        "payByCard": true,
+        "payByTalon": false,
+        "category": 1,
+        "name": "АИ-95"
+      },
+      {
+        "type": "ai95p",
+        "cost": 0,
+        "payByCash": false,
+        "payByCard": false,
+        "payByTalon": false,
+        "category": 1,
+        "name": "АИ-95+"
+      },
+      {
+        "type": "ai100",
+        "cost": 0,
+        "payByCash": false,
+        "payByCard": true,
+        "payByTalon": false,
+        "category": 1,
+        "name": "АИ-100"
+      },
+      {
+        "type": "dt",
+        "cost": 0,
+        "payByCash": false,
+        "payByCard": false,
+        "payByTalon": false,
+        "category": 2,
+        "name": "ДТ"
+      },
+      {
+        "type": "dtp",
+        "cost": 0,
+        "payByCash": false,
+        "payByCard": false,
+        "payByTalon": false,
+        "category": 2,
+        "name": "ДТ+"
+      }
+    ]
+  }
+}

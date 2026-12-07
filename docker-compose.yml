@@ -72,8 +72,32 @@ services:
         condition: service_healthy
     command: bundle exec sidekiq -C config/sidekiq.yml
 
+  fuel_stub:
+    init: true
+    build:
+      context: ./fuel_stub
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      BASE_URL: ${FUEL_STUB_BASE_URL:-https://example.com}
+      BIND: 0.0.0.0
+      PORT: 4567
+    ports:
+      # хост-порт 80 занят Rails; заглушка слушает 8080 (настраивается через FUEL_STUB_PORT)
+      - "${FUEL_STUB_PORT:-8080}:4567"
+    volumes:
+      # dev-режим: правки в app.rb и fixtures/ подхватываются без пересборки
+      - ./fuel_stub:/app
+      - fuel_stub_bundle:/usr/local/bundle
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4567/ > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      
 volumes:
   fuel_map_pg_data:
   fuel_map_redis_data:
   bundle_cache:
   node_modules:
+  fuel_stub_bundle:
