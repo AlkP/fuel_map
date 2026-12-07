@@ -22,6 +22,8 @@ docker compose up --build -d
 
 ## Тесты
 ```shell
+# Запуск тестов RSpec
+docker compose exec web bundle exec rspec
 # Запустить тесты (RSpec) для сервиса-заглушки на Sinatra
 docker compose exec fuel_stub bundle exec rspec
 ```

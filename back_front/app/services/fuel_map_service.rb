@@ -180,7 +180,7 @@ class FuelMapService
     request["Cookie"] = format_cookies(page)
     request.body = fuel_map_payload.to_json
 
-    Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https') do |http|
+    Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https") do |http|
       http.request(request).body
     end
   end
@@ -277,7 +277,7 @@ class FuelMapService
     request["Accept"] = "application/json"
     request["Cookie"] = cookies
 
-    Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https') do |http|
+    Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https") do |http|
       http.request(request).body
     end
   rescue => e
