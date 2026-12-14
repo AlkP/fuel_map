@@ -8,7 +8,7 @@ RSpec.describe StationSaverService do
           "azsId" => "123",
           "name" => "Тест АЗС",
           "address" => "Ленина 1",
-          "location" => [45.0, 34.0],
+          "location" => [ 45.0, 34.0 ],
           "fuels" => [
             { "type" => "ai95_unique", "name" => "АИ-95" },
             { "type" => "dt_unique", "name" => "ДТ" }

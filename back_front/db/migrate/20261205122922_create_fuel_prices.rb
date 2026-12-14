@@ -8,6 +8,6 @@ class CreateFuelPrices < ActiveRecord::Migration[8.1]
       t.timestamps
     end
 
-    add_index :fuel_prices, [:station_id, :fuel_type_id]
+    add_index :fuel_prices, [ :station_id, :fuel_type_id ]
   end
 end

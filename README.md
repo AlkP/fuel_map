@@ -1,5 +1,7 @@
 # Обработка карты наличия топлива в Крыму
 
+[![CI](https://github.com/AlkP/fuel_map/actions/workflows/ci.yml/badge.svg)](https://github.com/AlkP/fuel_map/actions/workflows/ci.yml)
+
 ## Адреса сервисов
 
 *ВАЖНО* когда страница загрузилась или перегрузилась - нужно кликнуть в любое место карты чтобы браузер разрешил проигрывать звук
@@ -79,4 +81,23 @@ docker compose down
 
 # Полный сброс: остановить, удалить контейнеры, встроенные volumes и физическую папку с данными PostgreSQL
 docker compose down -v
+```
+
+## Running CI Checks Locally
+
+```shell
+# Убедитесь, что основной стек запущен через docker compose up -d перед выполнением этих команд
+
+# 1. Запуск статического анализа безопасности (Brakeman и bundler-audit)
+docker compose exec web bin/brakeman --no-pager
+docker compose exec web bin/bundler-audit
+
+# 2. Проверка линтером (RuboCop)
+docker compose exec web bin/rubocop
+
+# 3. Запуск тестов Rails (модельные, контроллеры и т.д.)
+docker compose exec -e RAILS_ENV=test web bin/rails test
+
+# 4. Запуск тестов RSpec (если используются)
+docker compose exec web bundle exec rspec
 ```

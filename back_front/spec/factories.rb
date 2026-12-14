@@ -3,7 +3,7 @@ FactoryBot.define do
     sequence(:azs_id) { |n| "azs_#{n}" }
     name { "АЗС Тест" }
     address { "ул. Тестовая, 1" }
-    location { [44.9521, 34.1024] }
+    location { [ 44.9521, 34.1024 ] }
   end
 
   factory :fuel_type do

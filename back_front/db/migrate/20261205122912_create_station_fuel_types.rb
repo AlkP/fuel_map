@@ -7,6 +7,6 @@ class CreateStationFuelTypes < ActiveRecord::Migration[8.1]
       t.timestamps
     end
 
-    add_index :station_fuel_types, [:station_id, :fuel_type_id], unique: true
+    add_index :station_fuel_types, [ :station_id, :fuel_type_id ], unique: true
   end
 end

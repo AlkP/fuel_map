@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe Station, type: :model do
   describe 'validations' do
     it { should validate_presence_of(:azs_id) }
-    
+
     subject { build(:station) }
     it { should validate_uniqueness_of(:azs_id) }
   end
