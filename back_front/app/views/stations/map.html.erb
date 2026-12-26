@@ -18,6 +18,9 @@
 
 <div id="filters">
   <strong>Фильтры:</strong><br><br>
+  <label style="font-weight: bold; margin-bottom: 10px; padding-bottom: 5px; border-bottom: 1px solid #eee;">
+    <input type="checkbox" id="recent-filter"> Актуальные (&lt; 2 ч)
+  </label>
   <% @all_fuel_types.each do |ft| %>
     <label>
       <input type="checkbox" class="fuel-filter" value="<%= ft.code %>"> <%= ft.name %>
@@ -57,14 +60,39 @@
         var stations = <%= raw @stations.to_json %>;
         var markers = [];
 
+        function formatDate(dateString) {
+            if (!dateString) return '';
+            try {
+                var d = new Date(dateString);
+                if (isNaN(d.getTime())) return dateString;
+                var options = {
+                    timeZone: 'Europe/Moscow',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false
+                };
+                var parts = new Intl.DateTimeFormat('ru-RU', options).formatToParts(d);
+                var mapParts = {};
+                parts.forEach(p => mapParts[p.type] = p.value);
+                return `${mapParts.day}.${mapParts.month}.${mapParts.year} ${mapParts.hour}:${mapParts.minute}`;
+            } catch (e) {
+                return dateString;
+            }
+        }
+
         stations.forEach(function(station) {
             if (station.lat && station.lon) {
                 var marker = L.marker([station.lat, station.lon]);
                 marker.fuelTypes = station.fuel_types || [];
+                marker.priceUpdatedAt = station.price_updated_at;
                 marker.bindPopup(`
           <strong>${station.name}</strong><br>
           ${station.address}<br>
-          <b>Топливо:</b> ${marker.fuelTypes.length > 0 ? marker.fuelTypes.join(', ') : 'Нет'}
+          <b>Топливо:</b> ${marker.fuelTypes.length > 0 ? marker.fuelTypes.join(', ') : 'Нет'}<br>
+          <b>Актуально на:</b> ${formatDate(marker.priceUpdatedAt)}
         `);
                 markers.push(marker);
                 marker.addTo(map);
@@ -74,14 +102,32 @@
         function updateFilters() {
             var selectedFuels = Array.from(document.querySelectorAll('.fuel-filter:checked'))
               .map(cb => cb.value);
+            var recentOnly = document.getElementById('recent-filter').checked;
+            var now = new Date().getTime();
+            var twoHoursMs = 2 * 60 * 60 * 1000;
 
             markers.forEach(function(marker) {
-                if (selectedFuels.length === 0) {
-                    if (!map.hasLayer(marker)) map.addLayer(marker);
-                    return;
+                var show = true;
+
+                if (recentOnly) {
+                    if (!marker.priceUpdatedAt) {
+                        show = false;
+                    } else {
+                        var updatedTime = new Date(marker.priceUpdatedAt).getTime();
+                        if (isNaN(updatedTime) || (now - updatedTime) > twoHoursMs) {
+                            show = false;
+                        }
+                    }
                 }
-                var hasSelectedFuel = selectedFuels.some(f => marker.fuelTypes.includes(f));
-                if (hasSelectedFuel) {
+
+                if (show && selectedFuels.length > 0) {
+                    var hasSelectedFuel = selectedFuels.some(f => marker.fuelTypes.includes(f));
+                    if (!hasSelectedFuel) {
+                        show = false;
+                    }
+                }
+
+                if (show) {
                     if (!map.hasLayer(marker)) map.addLayer(marker);
                 } else {
                     if (map.hasLayer(marker)) map.removeLayer(marker);
@@ -93,6 +139,12 @@
             cb.removeEventListener('change', updateFilters);
             cb.addEventListener('change', updateFilters);
         });
+
+        var recentCb = document.getElementById('recent-filter');
+        if (recentCb) {
+            recentCb.removeEventListener('change', updateFilters);
+            recentCb.addEventListener('change', updateFilters);
+        }
     }
 
     document.addEventListener("turbo:load", initMap);

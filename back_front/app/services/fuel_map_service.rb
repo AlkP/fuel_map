@@ -110,6 +110,7 @@ class FuelMapService
         address: s["address"],
         lat: s.dig("location", "lat"),
         lon: s.dig("location", "lon"),
+        price_updated_at: s["priceUpdatedAt"],
         fuel_types: available_fuels.map { |f| f["type"] }.uniq
       }
     end
