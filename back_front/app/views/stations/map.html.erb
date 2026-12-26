@@ -49,8 +49,41 @@
             window.currentMap = null;
         }
 
-        var map = L.map('map').setView([44.952116, 34.102411], 8);
+        var savedCenter = localStorage.getItem('map_center');
+        var savedZoom = localStorage.getItem('map_zoom');
+        
+        var initialLat = 44.952116;
+        var initialLon = 34.102411;
+        var initialZoom = 8;
+
+        if (savedCenter) {
+            try {
+                var centerArr = JSON.parse(savedCenter);
+                if (centerArr.length === 2) {
+                    initialLat = centerArr[0];
+                    initialLon = centerArr[1];
+                }
+            } catch (e) {}
+        }
+
+        if (savedZoom) {
+            var z = parseInt(savedZoom, 10);
+            if (!isNaN(z)) {
+                initialZoom = z;
+            }
+        }
+
+        var map = L.map('map').setView([initialLat, initialLon], initialZoom);
         window.currentMap = map;
+
+        map.on('moveend', function() {
+            var center = map.getCenter();
+            localStorage.setItem('map_center', JSON.stringify([center.lat, center.lng]));
+        });
+
+        map.on('zoomend', function() {
+            localStorage.setItem('map_zoom', map.getZoom());
+        });
 
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
@@ -103,6 +136,11 @@
             var selectedFuels = Array.from(document.querySelectorAll('.fuel-filter:checked'))
               .map(cb => cb.value);
             var recentOnly = document.getElementById('recent-filter').checked;
+            
+            // Сохраняем состояние в localStorage
+            localStorage.setItem('fuel_filter_recent', recentOnly);
+            localStorage.setItem('fuel_filter_selected', JSON.stringify(selectedFuels));
+
             var now = new Date().getTime();
             var twoHoursMs = 2 * 60 * 60 * 1000;
 
@@ -135,6 +173,28 @@
             });
         }
 
+        // Восстанавливаем состояние из localStorage при загрузке
+        var savedRecent = localStorage.getItem('fuel_filter_recent');
+        if (savedRecent !== null) {
+            var recentCb = document.getElementById('recent-filter');
+            if (recentCb) recentCb.checked = (savedRecent === 'true');
+        }
+
+        var savedFuelsJson = localStorage.getItem('fuel_filter_selected');
+        if (savedFuelsJson) {
+            try {
+                var savedFuels = JSON.parse(savedFuelsJson);
+                document.querySelectorAll('.fuel-filter').forEach(function(cb) {
+                    if (savedFuels.includes(cb.value)) {
+                        cb.checked = true;
+                    }
+                });
+            } catch (e) {}
+        }
+
+        // Применяем фильтры сразу после восстановления
+        updateFilters();
+
         document.querySelectorAll('.fuel-filter').forEach(function(cb) {
             cb.removeEventListener('change', updateFilters);
             cb.addEventListener('change', updateFilters);
@@ -153,33 +213,78 @@
 
     if (!window.alarmSound) {
         window.alarmSound = new Audio("<%= asset_path('alarm.mp3') %>");
-        window.alarmSound.volume = 1.0;
+        window.alarmSound.volume = 0.4;
+        window.alarmSound.loop = true;
+
+        window.alarmSound.addEventListener('timeupdate', function() {
+            if (!window.alarmSound.paused) {
+                localStorage.setItem('alarm_current_time', window.alarmSound.currentTime);
+            }
+        });
+    }
+
+    // Проверяем, играет ли будильник после перезагрузки
+    if (localStorage.getItem('alarm_playing') === 'true') {
+        var banner = document.getElementById('alarm-banner');
+        if (banner) banner.style.display = 'flex';
+
+        var startTime = parseInt(localStorage.getItem('alarm_start_time'), 10) || Date.now();
+        var elapsed = Date.now() - startTime;
+        var totalDuration = 17000; // 17 секунд всего
+        var remaining = totalDuration - elapsed;
+
+        if (remaining > 0) {
+            var savedTime = parseFloat(localStorage.getItem('alarm_current_time')) || 0;
+            window.alarmSound.currentTime = savedTime;
+            window.alarmSound.play().catch(e => {
+                console.log("Браузер заблокировал автовоспроизведение:", e);
+            });
+
+            // Останавливаем музыку и скрываем баннер по истечении оставшегося времени
+            setTimeout(function() {
+                if (window.alarmSound) {
+                    window.alarmSound.pause();
+                    window.alarmSound.currentTime = 0;
+                }
+                var banner = document.getElementById('alarm-banner');
+                if (banner) banner.style.display = 'none';
+                localStorage.removeItem('alarm_playing');
+                localStorage.removeItem('alarm_start_time');
+                localStorage.removeItem('alarm_current_time');
+            }, remaining);
+        } else {
+            // Если 17 секунд уже прошли
+            localStorage.removeItem('alarm_playing');
+            localStorage.removeItem('alarm_start_time');
+            localStorage.removeItem('alarm_current_time');
+        }
     }
 
     // Глобальный перехватчик кликов
     if (!window.globalClickListenerAdded) {
         document.addEventListener('click', function(e) {
-            // А) Разблокировка звука при первом клике (если музыка на паузе и мы не нажимаем Стоп)
-            if (window.alarmSound && window.alarmSound.paused && e.target.id !== 'stop-alarm-btn') {
+            // А) Разблокировка звука при первом клике (если аудио еще не разблокировано)
+            if (window.alarmSound && window.alarmSound.paused && !window.audioUnlocked && e.target.id !== 'stop-alarm-btn') {
                 window.alarmSound.play().then(() => {
                     window.alarmSound.pause();
                     window.alarmSound.currentTime = 0;
+                    window.audioUnlocked = true;
                     console.log("🔊 Звук разблокирован!");
                 }).catch(err => {});
             }
 
-            // Б) Обработка кнопки "Выключить звук"
+            // Б) Обработка кнопки "Выключить звук" / обновить страницу
             if (e.target && e.target.id === 'stop-alarm-btn') {
-                // 1. Останавливаем музыку
+                localStorage.removeItem('alarm_playing');
+                localStorage.removeItem('alarm_start_time');
+                localStorage.removeItem('alarm_current_time');
                 if (window.alarmSound) {
                     window.alarmSound.pause();
                     window.alarmSound.currentTime = 0;
                 }
-                // 2. Прячем баннер
                 var banner = document.getElementById('alarm-banner');
                 if (banner) banner.style.display = 'none';
 
-                // 3. ВОТ ТЕПЕРЬ перезагружаем страницу, чтобы обновить маркеры на карте!
                 window.location.reload();
             }
         });
@@ -190,7 +295,6 @@
         window.fuelMapCable = ActionCable.createConsumer();
 
         window.fuelMapCable.subscriptions.create("FuelMapChannel", {
-            // ВОТ ЭТА СТРОКА ВЕРНЕТ ЛОГ В КОНСОЛЬ
             connected: function() {
                 console.log("✅ WebSocket ПОДКЛЮЧЕН!");
             },
@@ -198,11 +302,23 @@
                 if (data.action === "stations_updated" || data.action === "test_message") {
                     console.log("📩 ПРИШЛО СООБЩЕНИЕ:", data);
 
+                    localStorage.setItem('alarm_playing', 'true');
+                    localStorage.setItem('alarm_start_time', Date.now());
+
                     var banner = document.getElementById('alarm-banner');
                     if (banner) banner.style.display = 'flex';
 
-                    window.alarmSound.currentTime = 0;
-                    window.alarmSound.play().catch(e => console.log("Браузер заблокировал звук. Кликни по карте ДО прихода сигнала."));
+                    if (window.alarmSound) {
+                        window.alarmSound.currentTime = 0;
+                        window.alarmSound.play().catch(e => {
+                            console.log("Браузер заблокировал звук:", e);
+                        });
+                    }
+
+                    // Перезагрузка через 1.5 секунды
+                    setTimeout(function() {
+                        window.location.reload();
+                    }, 1500);
                 }
             }
         });
@@ -210,7 +326,7 @@
 
     // Восстанавливаем баннер после Turbo, если музыка все еще играет
     document.addEventListener("turbo:load", function() {
-        if (window.alarmSound && !window.alarmSound.paused) {
+        if (localStorage.getItem('alarm_playing') === 'true' || (window.alarmSound && !window.alarmSound.paused)) {
             var banner = document.getElementById('alarm-banner');
             if (banner) banner.style.display = 'flex';
         }
