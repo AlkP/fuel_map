@@ -54,7 +54,7 @@ services:
     shm_size: '1gb'
     tty: true
     stdin_open: true
-    
+
   sidekiq:
     build:
       context: ./back_front
@@ -94,7 +94,7 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
-      
+
 volumes:
   fuel_map_pg_data:
   fuel_map_redis_data:
