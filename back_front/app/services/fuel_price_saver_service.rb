@@ -36,7 +36,8 @@ class FuelPriceSaverService
   end
 
   def available_for_sale?(fuel_data)
-    fuel_data["payByCash"] || fuel_data["payByCard"] || fuel_data["payByTalon"]
+    # fuel_data["payByCash"] || fuel_data["payByCard"] || f["payByTalon"]
+    fuel_data["payByCash"] || fuel_data["payByCard"]
   end
 
   def create_price(station, fuel_data, price_updated_at)

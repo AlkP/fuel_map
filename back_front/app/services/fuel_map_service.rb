@@ -100,9 +100,8 @@ class FuelMapService
     Rails.logger.info "[FuelMapService] Формирование и кэширование данных для карты..."
 
     render_data = enriched_stations.map do |s|
-      available_fuels = (s["fuels"] || []).select do |f|
-        f["payByCash"] || f["payByCard"] || f["payByTalon"]
-      end
+      # available_fuels = (s["fuels"] || []).select { _1["payByCash"] || _1["payByCard"] || _1["payByTalon"] }
+      available_fuels = (s["fuels"] || []).select { _1["payByCash"] || _1["payByCard"] }
 
       {
         id: s["azsId"],

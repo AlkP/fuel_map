@@ -9,7 +9,7 @@ RSpec.describe FuelPriceSaverService do
           "azsId" => "123",
           "fuels" => [
             { "type" => "ai95_fps", "name" => "АИ-95", "cost" => 58.5, "payByCash" => true, "payByCard" => false, "payByTalon" => false },
-            { "type" => "ai92_fps", "name" => "АИ-92", "cost" => 54.0, "payByCash" => false, "payByCard" => false, "payByTalon" => false }, # unavailable
+            { "type" => "ai92_fps", "name" => "АИ-92", "cost" => 54.0, "payByCash" => false, "payByCard" => false, "payByTalon" => true }, # unavailable
             { "type" => "dt_fps", "name" => "ДТ", "cost" => 62.0, "payByCash" => false, "payByCard" => true, "payByTalon" => false }
           ]
         }
